@@ -2,7 +2,7 @@
 title: "How are manner of death (suicide vs. accident), race/ethnicity, sex, and homelessness status associated with age at death in Santa Clara County?"
 # subtitle: "Subtitle"
 author: "Hien Vo"
-thanks: "Project repository available at: https://github.com/HVoH/Math261A-Project1"
+thanks: "Project repository available at: https://github.com/HVoH/Math261A-Project2"
 date: today
 date-format: long
 abstract: "This study analyzes 8,522 observations of suicide and accidental deaths selected from 37,510 death cases recorded by the Santa Clara County Medical Examiner-Coroner from 2018 to 2026. Multiple linear regression models with interaction terms were used to address the associations between manner of death(suicide vs. accident), race/ethnicity, sex, and homelessness status and age at death. Interaction terms were added to examines whether the difference in age at death between suicide and accidental deaths varies by homelessness status and whether this difference has changed over the study period. 
@@ -230,13 +230,6 @@ The data used in this research come from three datasets obtained from the Santa 
 
 All three datasets have the same variable structure, including Case Number, Case Status, Manner of Death, Age, Race, Gender, Death Date, Death City, Death Zip, Resident City, Resident Zip, Incident City, Incident Zip, and Cause of Death. Each observational unit represents an individual death case. The second and the third dataset are subsets of the Full dataset. Since suicide deaths already be identified using the Manner of Death variable in the Full dataset, the Suicide Deaths datasets was used for data validation. However, the Full dataset does not contain a variable identifying homelessness status. Therefore, the Unhoused dataset was merged with the filtered Full dataset using Case Number as the unique identifier to create a new variable indicating homelessness status. Homelessness status was coded as "1" if the Case Number appeared in the Unhoused dataset and "0" otherwise. A value of "0" only indicates that the individual was not identified as homelessness in the records rather determining that the individual was housed. 
 
-The merged dataset contains `r format(Count_MergedData, big.mark = ",")` observations, including only suicide and accidental deaths, with Age, Race, Gender, Homelessness Status, and Manner of Death as the key variables. However, some observations have multiple racial classifications. For example, "American Indian/Alaska Native; White" contains two racial groups. These observations are classified as "Multiracial". Some racial categories also have inconsistent naming conventions. Therefore, a new variable, "Race Group", is created to standardize racial classifications. The Race Group variable consists of nine categories: White, Hispanic/Latino, Asian, Black/African American, Pacific Islander, Native American, Multiracial, Unknown, and Other. The "Other" category included 145 cases (1.69%) classified as Other in the original dataset, while "Multiracial" category included 48 cases (0.56%), with multiple recorded racial classifications. These two categories were kept separate because they represent different classifications. However, 41 cases (0.48%) were classified as "Unknown" and excluded from the analysis because their racial information was unavailable. Thus, the final dataset includes eight race categories: White, Asian, Hispanic/Latino, Black, Pacific Islander/Native Hawaiian/Other Pacific Islander, American Indian/Alaska Native, Multiracial, and Other. For simplicity, race/ethnicity is hereafter referred to as race. 
-
-In addition, three observations had either an invalid age value of -1 or missing age value (NA), including one suicide death and two accidental deaths. Invalid age values were treated as missing, and all three observations were excluded from the dataset. Moreover, four observations had an unknown gender (N/A), and three others were classified as non-binary. Due to their small sample sizes, total ten observations were excluded from the dataset. 
-
-Thus, the final cleaned dataset contains `r format(Count_Total, big.mark = ",")` observations of suicide and accidental deaths, including `r format(Info_Male, big.mark = ",")` (`r format(Percentage_Male)`%) males and `r format(Info_Female, big.mark = ",")` (`r format(Percentage_Female)`%) females. The retained variables contain Case Number, Case Status, Manner of Death, Age, Gender, Race, Race Group, Death Date, Death City, Death Zip, and Homelessness Status. 
-
-
 
 ```{r}
 #| warning: false
@@ -273,7 +266,7 @@ knitr::kable(table_Final,
 
 ```
 
-Of the total observations, `r format(Info_Manner_of_Death[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were suicide deaths and  `r format(Info_Manner_of_Death[1, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[1, 3])`) were accidental deaths. Among these cases, `r format(Info_Homeless[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were identified as homeless (@tbl-homeless). When examined by race, White individuals accounted for the highest percentage of both suicide and accidental deaths, at 47.64% and 47.76%, respectively. In contrast, Native American individuals accounted for the lowest percentages, at 0.36% of suicide and 0.39% of accidental deaths (@fig-race-percentage)
+The merged dataset contains `r format(Count_MergedData, big.mark = ",")` observations, including only suicide and accidental deaths, with Age, Race, Gender, Homelessness Status, and Manner of Death as the key variables. However, some observations have multiple racial classifications. For example, "American Indian/Alaska Native; White" contains two racial groups. These observations are classified as "Multiracial". Some racial categories also have inconsistent naming conventions. Therefore, a new variable, "Race Group", is created to standardize racial classifications. The Race Group variable consists of nine categories: White, Hispanic/Latino, Asian, Black/African American, Pacific Islander, Native American, Multiracial, Unknown, and Other. The "Other" category included 145 cases (1.69%) classified as Other in the original dataset, while "Multiracial" category included 48 cases (0.56%), with multiple recorded racial classifications. These two categories were kept separate because they represent different classifications. However, 41 cases (0.48%) were classified as "Unknown" and excluded from the analysis because their racial information was unavailable. Thus, the final dataset includes eight race categories: White, Asian, Hispanic/Latino, Black, Pacific Islander/Native Hawaiian/Other Pacific Islander, American Indian/Alaska Native, Multiracial, and Other. For simplicity, race/ethnicity is hereafter referred to as race. 
 
 
 ```{r}
@@ -282,8 +275,8 @@ Of the total observations, `r format(Info_Manner_of_Death[2, 2], big.mark = ",")
 #| message: false
 #| label: fig-race-percentage
 #| fig-cap: "Percentage Distribution of Race by Manner of Death"
-#| fig-width: 9
-#| fig-height: 7
+#| fig-width: 8.5
+#| fig-height: 8
 #| out-width: "100%"
 #| fig-align: center
 
@@ -308,9 +301,7 @@ ggplot(Info_Race_Death_clean,
       
   
 ```
-
-Regarding age at death, the overall median age was 59 years, while the mean age was 58.34 years (@tbl-age-summary). For suicide deaths, the median age was 47 years (the mean age of 47.79), ranging from 9 to 98. In comparison, accidental deaths had a median age of 61 years (the mean age of 60.38), ranging from 0 to 108 years. @fig-age-histogram presents the distributions of age at death for suicide and accidental death using density histograms with five-year age intervals. Accidental deaths were concentrated around ages 55-65 and 80-90, while suicide deaths were more concentrated among younger and middle-aged individuals. Overall, individuals who died by suicide tended to be younger than those who died from accidents in the Medical Examiner-Coroner dataset. 
-
+In addition, three observations had either an invalid age value of -1 or missing age value (NA), including one suicide death and two accidental deaths. Invalid age values were treated as missing, and all three observations were excluded from the dataset. Moreover, four observations had an unknown gender (N/A), and three others were classified as non-binary. Due to their small sample sizes, total ten observations were excluded from the dataset. 
 
 
 
@@ -332,6 +323,7 @@ knitr::kable(Info_Age,
 
 ```
 
+Thus, the final cleaned dataset contains `r format(Count_Total, big.mark = ",")` observations of suicide and accidental deaths, including `r format(Info_Male, big.mark = ",")` (`r format(Percentage_Male)`%) males and `r format(Info_Female, big.mark = ",")` (`r format(Percentage_Female)`%) females. The retained variables contain Case Number, Case Status, Manner of Death, Age, Gender, Race, Race Group, Death Date, Death City, Death Zip, and Homelessness Status. 
 
 ```{r}
 #| warning: false
@@ -359,9 +351,9 @@ ggplot(Cleaned_Data,
 
 ```
 
+Of the total observations, `r format(Info_Manner_of_Death[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were suicide deaths and  `r format(Info_Manner_of_Death[1, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[1, 3])`) were accidental deaths. Among these cases, `r format(Info_Homeless[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were identified as homeless (@tbl-homeless). When examined by race, White individuals accounted for the highest percentage of both suicide and accidental deaths, at 47.64% and 47.76%, respectively. In contrast, Native American individuals accounted for the lowest percentages, at 0.36% of suicide and 0.39% of accidental deaths (@fig-race-percentage)
 
-@fig-meanAge-histogram shows the mean age at death for suicide and accidental deaths by year from 2018 to 2026. A mean age at death for accidental deaths has generally increased since 2020, while a mean age for suicide deaths has remained relatively stable, except for a slight decrease in 2022 and a downward trend since 2024. As a result, the gap between the two lines has gradually widened since 2021. It indicates an increasing difference in mean age at death between suicide and accidental deaths. Therefore, further analysis is needed to examine whether this difference remains after adjusting for other factors, including race, gender, and homelessness status.
-
+Regarding age at death, the overall median age was 59 years, while the mean age was 58.34 years (@tbl-age-summary). For suicide deaths, the median age was 47 years (the mean age of 47.79), ranging from 9 to 98. In comparison, accidental deaths had a median age of 61 years (the mean age of 60.38), ranging from 0 to 108 years. @fig-age-histogram presents the distributions of age at death for suicide and accidental death using density histograms with five-year age intervals. Accidental deaths were concentrated around ages 55-65 and 80-90, while suicide deaths were more concentrated among younger and middle-aged individuals. Overall, individuals who died by suicide tended to be younger than those who died from accidents in the Medical Examiner-Coroner dataset. 
 
 ```{r}
 #| warning: false
@@ -386,13 +378,7 @@ ggplot(Info_Age_Year,
   theme_minimal(base_size = 12) 
 
 ```
-
-
-
-
-
-
-
+@fig-meanAge-histogram shows the mean age at death for suicide and accidental deaths by year from 2018 to 2026. A mean age at death for accidental deaths has generally increased since 2020, while a mean age for suicide deaths has remained relatively stable, except for a slight decrease in 2022 and a downward trend since 2024. As a result, the gap between the two lines has gradually widened since 2021. It indicates an increasing difference in mean age at death between suicide and accidental deaths. Therefore, further analysis is needed to examine whether this difference remains after adjusting for other factors, including race, gender, and homelessness status.
 
 # Methods {#sec-methods}
 
@@ -664,7 +650,6 @@ A partial F-test was conducted to compare Model 1 and Model 2. The residual sum 
 
 Therefore, there is insufficient statistical evidence that the difference in age at death between suicide and accidental deaths varies by homelessness status after adjusting for race and gender.
 
-
 ```{r model 2}
 #| echo: false
 #| warning: false
@@ -742,7 +727,6 @@ Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i + \beta_3 Homeless_i
 + \beta_4 Year_i + \sum_{k=1}^{7} \gamma_k Race_{ik}
 + \varepsilon_i
 $$
-
 Model 3.2: Suicide * Year interaction
 $$
 Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i + \beta_3 Homeless_i
@@ -786,8 +770,6 @@ summary(Model_32)
 anova(Model_31, Model_32)
 
 ```
-
-
 
 ```{r}
 #| warning: false
@@ -875,7 +857,7 @@ knitr::kable(Model_3_table,
 #| fig-cap: "Residuals vs. Fitted values and Normal Q-Q plot"
 #| fig-pos: "H"
 #| fig-width: 8
-#| fig-height: 10
+#| fig-height: 9
 #| fig-align: center
 
 # List of Models
@@ -893,7 +875,7 @@ for (Model_Name in names(Models)) {
     # ------------- Residual--------------
     plot(x = fitted(Model),
          y = residuals(Model),
-         main = paste(Model_Name, ": Residuals vs. Fitted Values"),
+         main = paste(Model_Name,": Residuals vs. Fitted Values"),
          xlab = "Fitted Values",
          ylab = "Residuals",
          pch = 19, frame = T, col = "#77d183")
@@ -905,7 +887,7 @@ for (Model_Name in names(Models)) {
     # ------------- QQ Plot--------------
     
     qqnorm(rstandard(Model_1), 
-           main = paste(Model_Name, ": Normal Q-Q Plot"), 
+           main = paste(Model_Name,": Normal Q-Q Plot"), 
            ylab = "Standardized Residyals",
            lwd = 1.5, col = "#9c1087" )
     
@@ -930,7 +912,7 @@ As illustrated in @fig-scale-cook, most Cook's distances are close to zero acros
 #| fig-cap: "Scale-Location Plot and Cook's Distance for Model 1"
 #| fig-pos: "H"
 #| fig-width: 8
-#| fig-height: 10
+#| fig-height: 9
 #| fig-align: center
 
 par(mfrow = c(4,2), mar = c(4.5, 4.5, 3, 1))
@@ -945,7 +927,7 @@ for (Model_Name in names(Models)) {
     
     plot(x = fitted(Model),
          y = Scale_Location,
-         main = paste(Model_Name, ":Scale-Location Plot"),
+         main = paste(Model_Name,": Scale-Location Plot"),
          xlab = "Fitted Values",
          ylab = expression(sqrt("|Standardized Residuals|")),
          pch = 19, frame = T, col = "#739456")
