@@ -1,0 +1,1091 @@
+---
+title: "How are manner of death (suicide vs. accident), race/ethnicity, sex, and homelessness status associated with age at death in Santa Clara County?"
+# subtitle: "Subtitle"
+author: "Hien Vo"
+thanks: "Project repository available at: https://github.com/HVoH/Math261A-Project1"
+date: today
+date-format: long
+abstract: "This study analyzes 8,522 observations of suicide and accidental deaths selected from 37,510 death cases recorded by the Santa Clara County Medical Examiner-Coroner from 2018 to 2026. Multiple linear regression models with interaction terms were used to address the associations between manner of death(suicide vs. accident), race/ethnicity, sex, and homelessness status and age at death. Interaction terms were added to examines whether the difference in age at death between suicide and accidental deaths varies by homelessness status and whether this difference has changed over the study period. 
+The finding reveal that all four predictors were associated with mean age at death after adjusting for race and gender. However, there is insufficient statistical evidence that the difference in age at death between suicide and accidental deaths varies by homeless status afer adjusting for race and gender. The estimated mean age at death for suicide cases is 10.54 years lower than that for accidental deaths in 2018, and this age gap widens by about 0.73 years per calendar year afer adjusting for race, gender, and homelessness status. The violation of the constant error variance assumption across four models may affect the statistical significance of these findings."
+
+format: pdf
+# bibliography: references.bib
+number-sections: true
+---
+
+```{r}
+#| include: false
+#| warning: false
+#| message: false
+
+# load libraries
+library(tidyverse)
+library(ggpubr)
+library(dplyr)
+library(ggplot2)
+library(readr)
+library(knitr)
+library(kableExtra)
+
+```
+
+# Introduction
+
+According to the U.S. Centers for Disease Control and Prevention (CDC, 2026), suicide deaths increased and then remained relatively stable from 2018 to 2023. In 2024, there were 48,824 suicide deaths in the U.S., with the highest rates among non-Hispanic American Indian and Alaska Native people and non-Hispanic White people. 
+
+According to the research by Watson-Grace et al.(2026), in Santa Clara County, from 2018 to 2023, suicide rates increased among Asian males aged 45-64 and White females aged 65 and older. However, White individuals had the highest median age at suicide death (55 years). Chang et al.(2023), in their research on mortality among people experiencing homelessness, found that 4.1% of deaths among unhoused people in Santa Clara County were due to suicide.
+
+While Watson-Grace et al.(2026) focused on changes in suicide rates across different racial, sex, and age groups, Chang et al.(2023) focused on mortality patterns, including age at death and sex, among unhoused people. Neither study examined whether age at death is associated with manner of death (suicide versus accident), homelessness status, and race/ethnicity together in Santa Clara County. To address this knowledge gap, my project aims to examine these associations and answer the research question:
+
+How are manner of death (suicide vs. accident), race/ethnicity, sex, and homelessness status associated with age at death among cases reported to the Santa Clara County Medical Examiner-Coroner from 2018 to 2026? Does the difference in age at death between suicide and accidental deaths vary by homelessness status after adjusting for race/ethnicity and sex among these cases? Has the adjusted difference in age at death between suicide and accidental deaths changed over the study period?
+
+# Data {#sec-data}
+
+```{r clean data}
+#| echo: false
+#| warning: false
+#| message: false
+#| output: false
+
+# --------------- Read Raw Data -------------
+
+# Full Death Raw Data
+FullRaw_Data <- read.csv("C:/Users/vhmhi/OneDrive - sjsu.edu/SJSU_M/1_Math 261A/Project 2/Data2/Medical_Examiner-Coroner,_Full_dataset_20261212.csv", check.names = FALSE)
+
+# Suicide Death Raw Data
+SRaw_Data <- read.csv("C:/Users/vhmhi/OneDrive - sjsu.edu/SJSU_M/1_Math 261A/Project 2/Data2/Medical_Examiner-Coroner,_Suicide_Deaths_dataset_20261212.csv", check.names = FALSE)
+
+# Homeless Death Raw Data
+HRaw_Data <- read.csv("C:/Users/vhmhi/OneDrive - sjsu.edu/SJSU_M/1_Math 261A/Project 2/Data2/Medical_Examiner-Coroner,_Unhoused_(Homeless)_Deaths_dataset_20261212.csv", check.names = FALSE)
+
+
+# ---------------- Merge Data -------------
+
+Full_SA_Data <- FullRaw_Data |>
+                filter(`Manner of Death` %in% c("Suicide", "Accident")) |>
+                select(`Case Number`, `Case Status`, `Manner of Death`, `Age`, `Race`, `Gender`, 
+                       `Death Date`, `Death City`, `Death Zip`)
+                
+# merge to Homeless Death Data
+Full_SA_Data <- Full_SA_Data |> mutate(Homeless = as.integer(`Case Number` %in% HRaw_Data$`Case Number`)) |>
+                              mutate(`Death Date` = as.Date(`Death Date`))
+                      
+
+# --------------- Summary of Merged Data ----------
+
+
+Count_MergedData_dim <- dim(Full_SA_Data)
+Count_MergedData <- Count_MergedData_dim[1]
+
+Raw_Homeless <- Full_SA_Data |> count(Homeless) |> mutate(Percentage = round(n / sum(n) * 100, 2))
+
+Raw_MannerOfDeath <- Full_SA_Data |> count(`Manner of Death`) |> mutate(Percentage = round(n / sum(n) * 100, 2))
+
+Raw_Race <- Full_SA_Data |> count(Race) |> mutate(Percentage = round(n / sum(n) * 100, 2))
+
+Raw_Age <- Full_SA_Data |> summarize( N = sum(!is.na(Age)),
+                                       Mean = mean(Age, na.rm = TRUE),
+                                       SD = sd(Age, na.rm = TRUE),
+                                       Median = median(Age, na.rm = TRUE),
+                                       Min = min(Age, na.rm = TRUE),
+                                       Max = max(Age, na.rm = TRUE))
+
+# Check missing data
+Info_Missing <- Full_SA_Data |> summarize(across(everything(), ~sum(is.na(.))))
+Info_Missing
+
+Missing_Age_count <- Full_SA_Data |> filter(`Manner of Death` %in% c("Suicide", "Accident")) |>
+                                    filter(Age == -1 | is.na(Age)) 
+
+Gender <- Full_SA_Data |> count(Gender)
+
+# Note: 
+# @Race: Some observations have multiple racial classifications. For example: "American Indian/Alaska Native; White" contains two racial groups. These observations are classified as "Multiracial". Some racial categories also have inconsistent naming conventions. Therefore, a new variable, "Race_Group", is created to standardize racial classifications.
+
+# @ Age: Three observations has an invalid age value of -1 or NA which one observation is suicide death and the two others are accident death. This value is treated as missing, and the observation is excluded from the dataset. 
+
+# @ Gender: three observations had un unknown gender (N/A), and three others were classified as non-binary.
+
+
+# ------- Data Cleaning and Reclassification ----------
+
+Data_Race <- Full_SA_Data |> mutate (
+                                Race_Group = recode(Race,
+                                            "American Indian" = "Native American",
+                                            "American Indian / Alaskan Native" = "Native American",
+                                            "BlackAfricanAmerican" = "Black/African American",
+                                            "OtherPacificIslander" = "Pacific Islander",
+                                            "Pacific Islander / Native Hawaiian" = "Pacific Islander",
+                                            .default = Race),
+                                Race_Group = if_else(str_detect(Race, ";"), "Multiracial", Race_Group),
+                                Race_Group = if_else(is.na(Race_Group), "Unknown", Race_Group))
+
+
+Data_Age <- Data_Race |> filter(!is.na(Age), Age != -1)
+
+Data_Gender <- Data_Age |> filter(!is.na(Gender),
+                                  !Gender %in% c("N/A", "Non-Binary"))
+                                
+# Race summary before final recording
+
+Info_Race_Group <- Data_Gender |> count(Race_Group) |>
+                                mutate(Percentage = round(n / sum(n) * 100, 2)) |>
+                                arrange(desc(n))
+
+
+Info_Race_Death <- Data_Gender |> count(`Manner of Death`, Race_Group) |>
+                                            group_by(`Manner of Death`) |>
+                                            mutate(Percentage  = round(n / sum(n) * 100, 2)) |>
+                                            arrange(desc(n)) |>
+                                            ungroup()
+
+# Race Cleaning
+Cleaned_Data <- Data_Gender |> filter(Race_Group != "Unknown")
+
+
+# ---------- Descriptive Statistics ----------
+
+
+# Race: Final Cleaned data
+
+Info_Race_Group_clean <- Cleaned_Data |> count(Race_Group) |>
+                                mutate(Percentage = round(n / sum(n) * 100, 2)) |>
+                                arrange(desc(n))
+
+
+Info_Race_Death_clean <- Cleaned_Data |> count(`Manner of Death`, Race_Group) |>
+                                            group_by(`Manner of Death`) |>
+                                            mutate(Percentage  = round(n / sum(n) * 100, 2)) |>
+                                            arrange(desc(n)) |>
+                                            ungroup()
+
+
+# Age
+Info_Age <- Cleaned_Data |> group_by(`Manner of Death`) |>
+                            summarize( N = n(),
+                                       Mean = mean(Age),
+                                       SD = sd(Age),
+                                       Median = median(Age),
+                                       Min = min(Age),
+                                       Max = max(Age),
+                                       .groups = "drop")
+
+Info_Age_Total <- Cleaned_Data |> summarize(`Manner of Death` = "Total",
+                                             N = n(),
+                                             Mean = mean(Age),
+                                             SD = sd(Age),
+                                             Median = median(Age),
+                                             Min = min(Age),
+                                             Max = max(Age))
+
+Info_Age_0 <- Cleaned_Data |> filter(`Manner of Death` == "Accident", Age == 0)|>
+                select(`Case Number`, Age, `Manner of Death`, `Death Date`, `Death City`) 
+
+Count_Age_0 <- Info_Age_0 |> count(`Manner of Death`)
+
+Info_Age_108 <- Cleaned_Data |> filter(`Manner of Death` == "Accident", Age >= 90)|>
+                select(`Case Number`, Age, `Manner of Death`, `Death Date`, `Death City`)
+
+
+
+
+# Total Observations
+
+Info_Obs <- dim(Cleaned_Data) 
+Count_Total <- nrow(Cleaned_Data)
+
+
+# Homeless
+Info_Homeless <- Cleaned_Data |> count(Homeless) |> mutate(Percentage = round(n / sum(n) * 100, 2))
+Info_Homeless
+
+
+# Manner of Death
+
+Info_Manner_of_Death <- Cleaned_Data |> count(`Manner of Death`) |> mutate(Percentage = round(n / sum(n) * 100, 2))
+Info_Manner_of_Death
+
+
+# Gender
+Info_Male <- sum(Cleaned_Data$Gender == "Male")
+Percentage_Male <- round(Info_Male/Count_Total * 100, 2)
+Info_Female <- sum(Cleaned_Data$Gender == "Female")
+Percentage_Female <- round(Info_Female/Count_Total * 100, 2)
+
+
+# Year
+Info_Death_Year <- Cleaned_Data |>
+                   mutate(Year = as.integer(format(`Death Date`, "%Y"))) |>
+                   count(Year, `Manner of Death`)
+
+Info_Age_Year <-  Cleaned_Data |>
+                   mutate(Year = as.integer(format(`Death Date`, "%Y"))) |>
+                   group_by(Year, `Manner of Death`) |>
+                   summarize(Mean_Age = mean(Age), .groups = "drop")
+
+```
+
+
+The data used in this research come from three datasets obtained from the Santa Clara County Open Data. These datasets contain death cases reported to the Santa Clara County Medical Examiner-Coroner during the same period, from January 1, 2018 to December 11, 2026 (the datasets was downloaded on December 12, 2026). The first data set, "Medical Examiner-Coroner, Full dataset," contains 37,510 full death cases. The second data set, "Medical Examiner-Coroner, Suicide Deaths dataset," contains 1,378 suicide death cases. And the third data set, "Medical Examiner-Coroner, Unhoused (Homeless) dataset," contains 1,769 deaths among individuals experiencing homelessnes. 
+
+All three datasets have the same variable structure, including Case Number, Case Status, Manner of Death, Age, Race, Gender, Death Date, Death City, Death Zip, Resident City, Resident Zip, Incident City, Incident Zip, and Cause of Death. Each observational unit represents an individual death case. The second and the third dataset are subsets of the Full dataset. Since suicide deaths already be identified using the Manner of Death variable in the Full dataset, the Suicide Deaths datasets was used for data validation. However, the Full dataset does not contain a variable identifying homelessness status. Therefore, the Unhoused dataset was merged with the filtered Full dataset using Case Number as the unique identifier to create a new variable indicating homelessness status. Homelessness status was coded as "1" if the Case Number appeared in the Unhoused dataset and "0" otherwise. A value of "0" only indicates that the individual was not identified as homelessness in the records rather determining that the individual was housed. 
+
+The merged dataset contains `r format(Count_MergedData, big.mark = ",")` observations, including only suicide and accidental deaths, with Age, Race, Gender, Homelessness Status, and Manner of Death as the key variables. However, some observations have multiple racial classifications. For example, "American Indian/Alaska Native; White" contains two racial groups. These observations are classified as "Multiracial". Some racial categories also have inconsistent naming conventions. Therefore, a new variable, "Race Group", is created to standardize racial classifications. The Race Group variable consists of nine categories: White, Hispanic/Latino, Asian, Black/African American, Pacific Islander, Native American, Multiracial, Unknown, and Other. The "Other" category included 145 cases (1.69%) classified as Other in the original dataset, while "Multiracial" category included 48 cases (0.56%), with multiple recorded racial classifications. These two categories were kept separate because they represent different classifications. However, 41 cases (0.48%) were classified as "Unknown" and excluded from the analysis because their racial information was unavailable. Thus, the final dataset includes eight race categories: White, Asian, Hispanic/Latino, Black, Pacific Islander/Native Hawaiian/Other Pacific Islander, American Indian/Alaska Native, Multiracial, and Other. For simplicity, race/ethnicity is hereafter referred to as race. 
+
+In addition, three observations had either an invalid age value of -1 or missing age value (NA), including one suicide death and two accidental deaths. Invalid age values were treated as missing, and all three observations were excluded from the dataset. Moreover, four observations had an unknown gender (N/A), and three others were classified as non-binary. Due to their small sample sizes, total ten observations were excluded from the dataset. 
+
+Thus, the final cleaned dataset contains `r format(Count_Total, big.mark = ",")` observations of suicide and accidental deaths, including `r format(Info_Male, big.mark = ",")` (`r format(Percentage_Male)`%) males and `r format(Info_Female, big.mark = ",")` (`r format(Percentage_Female)`%) females. The retained variables contain Case Number, Case Status, Manner of Death, Age, Gender, Race, Race Group, Death Date, Death City, Death Zip, and Homelessness Status. 
+
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-homeless
+#| tbl-cap: "Distribution of Deaths by Homelessness Status"
+
+table_Homeless <- table(Cleaned_Data$`Manner of Death`, Cleaned_Data$Homeless)
+table_Homeless <- addmargins(table_Homeless)
+
+colnames(table_Homeless) <- c("Non-homeless", "Homeless", "Total")
+rownames(table_Homeless)[3] <- "Total"
+
+table_Final <- data.frame (
+               NonHomeless = table_Homeless[, 1],
+               NoneHomeless_Percent =   table_Homeless [, 1] / table_Homeless[, 3] * 100,
+               Homeless = table_Homeless[, 2],
+               Homeless_Percent =   table_Homeless [, 2] / table_Homeless[, 3] * 100,
+               Total = table_Homeless[, 3],
+               Total_Percent =   table_Homeless [, 3] / table_Homeless[3, 3] * 100)
+
+
+colnames(table_Final) <- c("Non-homeless", "%", "Homeless", "%", "Total", "%")
+rownames(table_Final) <- rownames(table_Homeless)
+
+
+knitr::kable(table_Final, 
+             format = "latex",
+             booktabs = TRUE,
+             digit = 2,
+             align = c("r", "r@{\\hspace{1cm}}", "r", "r@{\\hspace{1.5cm}}", "r",  "r"),
+             format.args = list(big.mark = ","))
+
+```
+
+Of the total observations, `r format(Info_Manner_of_Death[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were suicide deaths and  `r format(Info_Manner_of_Death[1, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[1, 3])`) were accidental deaths. Among these cases, `r format(Info_Homeless[2, 2], big.mark = ",")` (`r sprintf("%.2f%%", Info_Manner_of_Death[2, 3])`) were identified as homeless (@tbl-homeless). When examined by race, White individuals accounted for the highest percentage of both suicide and accidental deaths, at 47.64% and 47.76%, respectively. In contrast, Native American individuals accounted for the lowest percentages, at 0.36% of suicide and 0.39% of accidental deaths (@fig-race-percentage)
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: fig-race-percentage
+#| fig-cap: "Percentage Distribution of Race by Manner of Death"
+#| fig-width: 9
+#| fig-height: 7
+#| out-width: "100%"
+#| fig-align: center
+
+ggplot(Info_Race_Death_clean,
+       aes(x = reorder(Race_Group, n, FUN = sum),
+           y = Percentage,
+           fill = `Manner of Death`)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.6) +
+  geom_text(
+    aes(label = sprintf("%.2f%%", Percentage)),
+    position = position_dodge(width = 0.65),
+    hjust = -0.15,
+    size = 3) +
+  coord_flip() + 
+  labs(x = "Race Group",
+       y = "Percentage (%)",
+       fill = "Manner of Death") +
+  scale_fill_manual(values = c("Accident" = "#045385","Suicide" = "#09b377")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+      
+  
+```
+
+Regarding age at death, the overall median age was 59 years, while the mean age was 58.34 years (@tbl-age-summary). For suicide deaths, the median age was 47 years (the mean age of 47.79), ranging from 9 to 98. In comparison, accidental deaths had a median age of 61 years (the mean age of 60.38), ranging from 0 to 108 years. @fig-age-histogram presents the distributions of age at death for suicide and accidental death using density histograms with five-year age intervals. Accidental deaths were concentrated around ages 55-65 and 80-90, while suicide deaths were more concentrated among younger and middle-aged individuals. Overall, individuals who died by suicide tended to be younger than those who died from accidents in the Medical Examiner-Coroner dataset. 
+
+
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-age-summary
+#| tbl-cap: "Descriptive Statistics of Age at Death by Manner of Death"
+
+Info_Age <- bind_rows(Info_Age, Info_Age_Total)
+
+knitr::kable(Info_Age, 
+             format = "latex",
+             booktabs = TRUE,
+             digit = 2,
+             align = c("l", rep("r", 6)),
+             format.args = list(big.mark = ","))
+
+```
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: fig-age-histogram
+#| fig-cap: "Distribution of Age at Death by Manner of Death"
+#| fig-width: 9
+#| fig-height: 6
+#| fig-align: center
+
+ggplot(Cleaned_Data, 
+       aes( x = Age, fill = `Manner of Death`)) +
+  geom_histogram(
+    aes( y = after_stat(density)),
+    binwidth = 5, boundary = 0, color = "white") +
+  facet_wrap(~`Manner of Death`, ncol = 1) +
+  scale_fill_manual(values = c("Accident" = "#045385","Suicide" = "#09b377")) +
+  scale_x_continuous(breaks = seq(0, 110, 10)) + 
+  labs(x = "Age at Death (Years)",
+       y = "Density") +
+  theme_minimal() +
+  theme(legend.position = "none")
+  
+
+```
+
+
+@fig-meanAge-histogram shows the mean age at death for suicide and accidental deaths by year from 2018 to 2026. A mean age at death for accidental deaths has generally increased since 2020, while a mean age for suicide deaths has remained relatively stable, except for a slight decrease in 2022 and a downward trend since 2024. As a result, the gap between the two lines has gradually widened since 2021. It indicates an increasing difference in mean age at death between suicide and accidental deaths. Therefore, further analysis is needed to examine whether this difference remains after adjusting for other factors, including race, gender, and homelessness status.
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: fig-meanAge-histogram
+#| fig-cap: "Mean Age at Death by Year, 2018-2026"
+#| fig-width: 9
+#| fig-height: 6
+#| fig-align: center
+
+
+ggplot(Info_Age_Year, 
+       aes( x = Year, y = Mean_Age, color = `Manner of Death`)) +
+  geom_line(linewidth = 1.1) + 
+  geom_point(size = 2.5) +
+  scale_x_continuous(breaks = 2018:2026) + 
+  scale_color_manual(values = c("Accident" = "#045385","Suicide" = "#09b377"))+
+  labs(x = "Year",
+       y = "Mean Age at Death (Years)",
+       color = "Manner of Death") +
+  theme_minimal(base_size = 12) 
+
+```
+
+
+
+
+
+
+
+
+# Methods {#sec-methods}
+
+R programming language version 4.4.2 is used to data cleaning, descriptive statistics, and regression analyses. Quarto is used to generate the report. 
+
+Multiple linear regression using ordinary least squares (OLS) is used to examine the associations between age at death and manner of death, homelessness status, sex, and race. Age at death is the dependent variable, while manner of death, homelessness status, sex, and race are the independent variables. All four predictors are categorical and will be represented by dummy variables in the regression model. Accidental death, female, and White will be used as the reference categories for manner of death, sex, and race. For homelessness status, cases not identified as homeless will be the reference group. 
+
+Three research questions will be investigated based on three models. Model 1 is used as the baseline model. Model 2 and 3 extend this model to examine the effects of homelessness status and time on the relationship between manner of death and age at death. Partial F-tests are used to compare each interaction model with its corresponding reduced model. The adjusted R-squared and residual standard error are also examined to evaluate model performance. A simpler model is preferred when adding an interaction does not provide sufficient evidence of improvement. 
+
+## Model 1: Main model
+The first model examined the associations between age at death and four predictors. The multiple linear regression model is specified as
+
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i
++ \beta_3 Homeless_i
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+where:
+
+- $Age_i$ is the age at death, in years, for observation $i$.
+
+- $\beta_0$ is the intercept representing the expected age at death for the reference group.
+
+- $\beta_1, \beta_2, \beta_3$ and $\gamma_k$ are the regression coefficients.
+
+- $Suicide_i$ is a binary variable equal to 1 for suicide and 0 for accidental death.
+
+- $Homeless_i$ is a binary variable equal to 1 for the unhoused status identified and 0 for otherwise.
+
+- $Male_i$ is a binary variable equal to 1 for males and 0 for females.
+
+- $Race_{ik}$ is the $k$th race/ethnicity dummy variable for observation $i$, with White as the reference category. 
+
+- $\varepsilon_i$ is the random error term for observation $i$.
+
+The reference group is an accidental death case of a White female who was not identified as homeless. 
+Each predictor coefficient represents an adjusted difference in mean age at death, holding the other predictors constant.  
+
+The association is tested at a significance level of $\alpha = 0.05$ using the following hypotheses:
+
+$$H_0: \beta_1 = \beta_2 = \beta_3 = \gamma_1 = \cdots = \gamma_7 = 0 $$
+$$H_1:\text{At least one coefficient is nonzero.} $$
+
+The overall F-test is used to determine whether the predictors, as a group, are associated with mean age at death. The null hypothesis stats that none of the predictors is associated with mean age at death, while the alternative hypothesis states that at least one does. Individual t-test are also used to examine each regression coefficient. 
+
+A partial F-test are used to examine the contribution of each predictor after adjusting for the other predictors. In particular, the partial F-test for race tests whether all seven race coefficients are zero. The null hypothesis states that race has no association with the mean age at death, while the alternative hypothesis states as least one race coefficient is nonzero. 
+
+$$H_0: \gamma_1 = \cdots = \gamma_7 = 0 $$
+$$H_1:\text{At least one } \gamma_k \neq 0 $$
+
+
+
+
+## Model 2: Homelessness interaction
+The second model investigates whether the difference in age at death between suicide and accidental deaths varies by homelessness status. 
+
+Model 2 extends Model 1 by adding an interaction term between manner of death and homelessness status. 
+This model examines whether the adjusted difference in age at death between suicide and accidental deaths varies by homelessness status. 
+
+$$
+Age_i = \beta_0 + \beta_1 Death_i +  \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4(Suicide_i \times Homeless_i)
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+The interaction coefficient $\beta_4$ represents the difference in the adjusted suicide versus accident age gap between individuals identified as homeless and those not identified as homeless. The remaining variables are defined as in Model 1. 
+
+The interaction is tested at a significance level of $\alpha = 0.05$ using the following hypotheses:
+
+$$H_0: \beta_4 = 0$$
+$$H_1: \beta_4 \neq0$$
+The null hypothesis specifies that the adjusted age difference between suicide and accidental deaths does not vary by homelessness status, while the alternative hypothesis states that this difference varies by homelessness status. Besides, a partial F-test is used to compare Model 1 and Model 2. 
+
+
+
+
+## Model 3: Temporal Interaction
+
+The third model analysis whether the adjusted difference in age at death between suicide and accidental deaths has changed over the study period. Thus, the calendar year of death is included to the model as a numerical predictor. The variable $Year_i$ is defined as the calendar year of death minus 2008, so that 2018 is the reference year ($Year_i = 0$)
+
+Model 3.1: The main model with Year
+
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4 Year_i + \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+Model 3.2: Suicide * Year interaction
+
+$$
+Age_i = \beta_0 + \beta_1 Death_i + \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4 Year_i + \beta_5(Suicide_i\times Year_i)
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+The coefficient $\beta_4$ represents the annual change in mean age at death for accidental death cases, after adjusting for the other predictors. And the interaction coefficient $\beta_5$ represents the additional annual change for suicide cases relative to accidental death cases. 
+
+The temporal interaction is tested at a significance level of $\alpha = 0.05$ using the hypotheses
+$$H_0: \beta_5 = 0$$
+$$H_1: \beta_5 \neq 0$$
+
+The null hypothesis states that the adjusted suicide versus accident age difference makes nothing change linearly over the study period. In contrast, the alternative hypothesis states that this difference changes linearly over time. A partial F-test is also used to compare Model 3.1 and Model 3.2. 
+
+
+
+## Model assumptions and diagnostics
+Multiple linear regression assumes that the relationship between the predictors and the mean of age at death is correctly specified, all observations are independent, and errors have a mean of zero. Besides, the error variance is assumed to be constant (homoscedasticity), and the errors are assumed to follow a normal distribution. To check these assumptions, residuals versus fitted values and scale-location plots are examined to assess model specification and constant error variance. Normal Q-Q plots are used to assess the normality of errors. The independence assumption is evaluated based on the study design and data structure. Furthermore, variance inflation factors (VIF) are used to assess multicollinearity, and Cook's distance is used identify potentially influential observations. 
+
+## Limitations
+This study has several limitations. First, the death cases in the data includes only death cases reported to Santa Clara County Medical Examiner-Coroner rather than all deaths in the general population. Second, the homelessness status was determined by matching case numbers with the Unhoused Deaths dataset. Case not found in this dataset were identified as non-homelessness, although their housing status could not be independently confirmed. Third, cases with invalid or missing age, or gender classifications outside of male and female were excluded from the analysis. Cases with Unknown race were also excluded because their racial classification was unavailable. These may affect the interpretation of the results. Finally, the dataset was updated through December 11, 2026, but data for 2026 were still incomplete. This may affect to the interpretation of the temporal analysis in Model 3.
+
+
+# Results {#sec-results}
+## Model 1: Main effects
+
+For Model 1, 
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i
++ \beta_3 Homeless_i
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+the multiple linear regression model was fitted using `r format(Count_Total, big.mark = ",")` observations to examine the associations between age at death and manner of death, race, gender, and homelessness status. 
+
+@tbl-model_1_table presents the regression coefficients for Model 1. Individual t-tests showed that all coefficients were statistically significant ($p < 0.001$). The intercept $b_0$ is 71.88, representing the estimated mean age at death for White females died from accidents and were not identified as homeless. The coefficient for suicide, male, and homelessness status are -13.70, -6.82, and -7.70, respectively. After adjusting for the other predictors, suicide cases have an estimated mean age at death 13.70 years lower than that of accidental deaths. Similarly, males have the mean age at death 6.82 years lower than females, while individuals identified as homeless have the estimated mean age at death 7.70 years lower than those not identified as homeless. 
+
+```{r model 1}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+
+# Model 1: How are manner of death (suicide vs. accident), race/ethnicity, sex, and homelessness status associated with age at death among cases reported to the Santa Clara County Medical Examiner-Coroner from 2018 to 2026? 
+
+Regression_Data <- Cleaned_Data |> mutate(
+                   `Manner of Death` = relevel(factor(`Manner of Death`), ref = "Accident"),
+                   Gender = relevel(factor(Gender), ref = "Female"),
+                   Homeless = factor(Homeless, levels = c(0,1)),
+                   Race_Group = relevel(factor(Race_Group), ref = "White")
+                   )
+
+
+Model_1 <- lm(Age ~ `Manner of Death` + Gender + Homeless  + Race_Group, data = Regression_Data)
+
+# Overall F-test
+summary(Model_1)
+
+# Partial F-test for Race
+drop1(Model_1, test = "F")
+
+```
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-model_1_table
+#| tbl-cap: "Multiple linear regression results for Model 1"
+
+Model_1_table <- as.data.frame(summary(Model_1)$coefficients)
+
+Model_1_table$Predictor <- rownames(Model_1_table)
+
+CI <- confint(Model_1, level = 0.95)
+Model_1_table$CI_lower <- CI[, 1]
+Model_1_table$CI_upper <- CI[, 2]
+
+Model_1_table <- Model_1_table |> mutate(
+                                    Predictor = gsub("^Race_Group", "Race: ", Predictor),
+                                    Predictor = gsub("^Gender", "Gender: ", Predictor),
+                                    Predictor = gsub("^Homeless1$", "Homeless", Predictor),
+                                    Predictor = gsub("^`Manner of Death`Suicide$", "Suicide", Predictor)
+                                  )|> transmute(
+                                  Predictor,
+                                  Estimate = sprintf("%.2f", Estimate),
+                                  SE = sprintf("%.2f", `Std. Error`),
+                                  `t-value` = sprintf("%.2f", `t value`),
+                                  `p-value` = if_else(
+                                  `Pr(>|t|)` < 0.001,
+                                  "<0.001",
+                                  sprintf("%.3f", `Pr(>|t|)`)),
+                                  `95% CI` = sprintf("[%.2f, %.2f]", CI_lower, CI_upper),
+                                  )
+ 
+                    
+
+knitr::kable(Model_1_table, 
+             format = "latex",
+             booktabs = TRUE,
+             align = c("l", "r", "r", "r", "r"),
+             escape = TRUE,
+             row.names = FALSE) |>
+       kableExtra::footnote(
+            general = "Reference categories: Accident, Female, White, and not identified as homeless.",
+            general_title = "Note:",
+            threeparttable = TRUE,
+            escape = FALSE
+       )
+                           
+```
+
+The overall F-test, F(10, 8511) = 197, has a p-value less than 0.001, providing sufficient evidence to reject the null hypothesis. Thus, at least one predictor is associated with mean age at death. In addition, the model has an $R^2$ of 0.1879, meaning that approximately 18.79% of the variation in age at death is explained by the predictors. 
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-model_1_table_partial_F
+#| tbl-cap: "Partial F-tests for Model 1"
+
+Model_1_F <- as.data.frame(drop1(Model_1, test = "F"))
+
+Model_1_F$Predictor <- rownames(Model_1_F)
+
+
+Model_1_F <- Model_1_F |> filter(Predictor != "<none>") |>
+                          mutate(Predictor = recode(Predictor,
+                                                     "`Manner of Death`" = "Manner of Death",
+                                                     "Race_Group" = "Race",
+                                                     "Gender" = "Gender",
+                                                     "Homeless" = "Homelessness")
+                                 )|>
+                                  transmute(
+                                  Predictor,
+                                  Df = Df,
+                                  `F-value` = sprintf("%.2f", `F value`),
+                                  `p-value` = if_else(
+                                  `Pr(>F)` < 0.001,
+                                  "<0.001",
+                                  sprintf("%.3f", `Pr(>F)`))
+                                  )
+ 
+                    
+
+knitr::kable(Model_1_F, 
+             format = "latex",
+             booktabs = TRUE,
+             align = c("l", "r", "r", "r"),
+             escape = TRUE,
+             row.names = FALSE) |>
+       kableExtra::footnote(
+            general = "Each predictor is tested after adjusting for the other predictors.",
+            general_title = "Note:",
+            threeparttable = TRUE,
+            escape = TRUE
+       )
+                           
+```
+
+For race, the partial F-test showed a statistically significant result, with F(7, 8511) is 142.34 and p-value less than 0.001 (@tbl-model_1_table_partial_F). Therefore, the null hypothesis for race was rejected. This indicates that race is associated with mean age at death after adjusting for the other predictors. Moreover, all seven race coefficients are negative and statistically significant compared with White, the reference group. The Multiracial group has the largest negative coefficient (-20.32 years), while the Asian group has the smallest negative coefficient (-2.07 years). This indicates that the adjusted mean age at death is 20.32 years lower for the Multiracial group and 2.07 years lower for the Asian group compared with the White group.
+
+In summary, manner of death, race, gender, and homelessness status were each associated with mean age at death after adjusting for the other predictors.
+
+
+## Model 2: Homelessness interaction
+
+Model 2 was constructed by added an interaction term between manner of death and homelessness status to the Model 1 to address the second research question. 
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i +  \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4(Suicide_i \times Homeless_i)
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+The regression results are presented in @tbl-model_2_table. Since Model 2 is an extension of Model 1, the intercept of 71.92 has the same interpretation, representing the estimates mean age at death for White females who died from accidents and were not identified as homeless. Among accidental deaths, individuals identified as homeless had an estimated mean age at death 8.09 years lower than those not identified as homeless, after adjusting for race and gender. The overall F-statistic, F(11, 8510) = 179.4, has a p-value less than 0.001, showing sufficient evidence to reject the null hypothesis. The model has an $R^2$ of 0.1883 and an adjusted $R^2$ of 0.1872, meaning that approximately 18.83% of the variability in age at death is explained by the model.
+
+After adjusting for race and gender, among non-homeless individuals, those who died by suicide and an estimated mean age at death 14.01 years lower than those who died from accidents. Among homeless individuals, this difference was reduced to 9.24 years. Since the estimated interaction coefficient was 4.76, the estimated difference in age at death between suicide and accidental deaths was smaller among homeless individuals than among non-homeless individuals. However, the interaction effect was not statistically at $\alpha = 0.05$ (with p-value = 0.056).  
+
+A partial F-test was conducted to compare Model 1 and Model 2. The residual sum of squares (RSS) decrease from 3,655,784 to 3,654,215 after adding the interaction term. Despite this reduction, the improvement in model fit was not statistically significant with F(1, 8510) and p-value of 0.0556. 
+
+Therefore, there is insufficient statistical evidence that the difference in age at death between suicide and accidental deaths varies by homelessness status after adjusting for race and gender.
+
+
+```{r model 2}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+
+# Model 2: Does the difference in age at death between suicide and accidental deaths vary by homelessness status after adjusting for race/ethnicity and sex among these cases? 
+
+
+Model_2 <- lm(Age ~ `Manner of Death` * Homeless + Gender + Race_Group , data = Regression_Data)
+
+summary(Model_2)
+
+anova(Model_1, Model_2)
+
+```
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-model_2_table
+#| tbl-cap: "Multiple linear regression results for Model 2"
+
+Model_2_table <- as.data.frame(summary(Model_2)$coefficients)
+
+Model_2_table$Predictor <- rownames(Model_2_table)
+
+CI <- confint(Model_2, level = 0.95)
+Model_2_table$CI_lower <- CI[, 1]
+Model_2_table$CI_upper <- CI[, 2]
+
+Model_2_table <- Model_2_table |> mutate(
+                                    Predictor = gsub("^Race_Group", "Race: ", Predictor),
+                                    Predictor = gsub("^Gender", "Gender: ", Predictor),
+                                    Predictor = gsub("^Homeless1$", "Homeless", Predictor),
+                                    Predictor = gsub("^`Manner of Death`Suicide$", "Suicide", Predictor),
+                                    Predictor = gsub("^`Manner of Death`Suicide:Homeless1$", 
+                                                     "Suicide x Homeless", Predictor)
+                                  )|> transmute(
+                                  Predictor,
+                                  Estimate = sprintf("%.2f", Estimate),
+                                  SE = sprintf("%.2f", `Std. Error`),
+                                  `t-value` = sprintf("%.2f", `t value`),
+                                  `p-value` = if_else(
+                                  `Pr(>|t|)` < 0.001,
+                                  "<0.001",
+                                  sprintf("%.3f", `Pr(>|t|)`)),
+                                  `95% CI` = sprintf("[%.2f, %.2f]", CI_lower, CI_upper),
+                                  )
+ 
+                    
+
+knitr::kable(Model_2_table, 
+             format = "latex",
+             booktabs = TRUE,
+             align = c("l", "r", "r", "r", "r", "r"),
+             escape = TRUE,
+             row.names = FALSE) |>
+       kableExtra::footnote(
+            general = "Reference categories: Accident, Female, White, and not identified as homeless.",
+            general_title = "Note:",
+            threeparttable = TRUE,
+            escape = FALSE
+       )
+                           
+```
+
+
+## Model 3: Temporal Interaction
+To address the third research question, Year was added to Model 1 to construct Model 3.1, and an interaction term between manner of death and Year was then added to construct Model 3.2. Year was centered at 2018. 
+
+Model 3.1: The main model with Year
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4 Year_i + \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+
+Model 3.2: Suicide * Year interaction
+$$
+Age_i = \beta_0 + \beta_1 Suicide_i + \beta_2 Male_i + \beta_3 Homeless_i
++ \beta_4 Year_i + \beta_5(Suicide_i\times Year_i)
++ \sum_{k=1}^{7} \gamma_k Race_{ik}
++ \varepsilon_i
+$$
+Model 3.1 has an overall F-statistic of F(11, 8510) = 185.9, while Model 3.2 has an overall F-statistic of F(12, 8509) = 171.3. The regression results for both models are presented in @tbl-model_3_table. Since Year was centered at 2018, the intercepts of 68.90 and 68.36 in Model 3.1 and 3.2, respectively, represent the estimated mean age at death for White females who died from accidents in 2018 and were not identified as homeless. The p-value in both cases are less than 0.001, indicating that there is sufficient evidence to reject the null hypothesis in each model. The $R^2$ values for the two models are 0.1937 and 0.1946, respectively, indicating that Model 3.1 explains approximately 19.37% and Model 3.2 explains approximately 19.46% of the variability in age at death. 
+
+In Model 3.1, after adjusting for race, gender, homelessness status, and year, individuals who died by suicide had an estimated mean age at death 13.37 years lower than those who died from accidents. The estimated mean age at death increased  by 0.71 years per calendar year, holding the other predictors constant. Model 3.1 assumes the same temporal trend for both manners of death. 
+
+In Model 3.2 which allows temporal trend in age at death to differ between suicide and accidental deaths, individuals who died by suicide had an estimated mean age at death 10.54 years lower than those who died from accidents in 2018, after adjusting for race, gender, and homelessness status. Over the study period, the estimated mean age at death increased by 0.83 years per calendar year for accidental deaths, whereas the corresponding increase for suicide deaths was only 0.11 years. The interaction coefficient was -0.73 with p-value of 0.003, indicating that the difference in mean age at death between the two groups widened by approximately 0.73 years per calendar year. 
+
+The comparison between Model 3.1 and Model 3.2 using a partial F-test shows a statistically significant improvement in model fit (F(1,8509) = 8.988, p-value = 0.003). With the inclusion of the interaction term, the RSS decreased from 3,629,607 to 3,625,777. This provides to reject the null hypothesis and supports the inclusion of the interaction term in Model 3.2. 
+
+In the descriptive analysis, a widening age gap was observed. The trend remained evident after adjusting for race, gender and homelessness status in Model 3.2. The estimated age gap increased by approximatly 0.73 years per calendar year, with a statistically significant interaction effect (p-value = 0.003).
+
+```{r model 3}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+
+# Model 3: Has the adjusted difference in age at death between suicide and accidental deaths changed over the study period?
+
+Regression_Data <- Regression_Data |> 
+                   mutate(Year = as.integer(format(as.Date(`Death Date`), "%Y")) - 2018)
+
+# Model 3.1: Main effects + Year
+Model_31 <- lm(Age ~ `Manner of Death` + Gender + Homeless + Year + Race_Group, data = Regression_Data)
+
+summary(Model_31)
+
+
+# Model 3.2: Add suicide x Year interaction
+Model_32 <- lm(Age ~ `Manner of Death` * Year + Race_Group + Gender + Homeless, data = Regression_Data)
+
+summary(Model_32)
+
+# Partial F-test
+anova(Model_31, Model_32)
+
+```
+
+
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: tbl-model_3_table
+#| tbl-cap: "Multiple linear regression results for Model 3.1 and 3.2"
+
+
+Create_table <- function(Model){
+
+
+    Table <- as.data.frame(summary(Model)$coefficients)
+    
+    Table$Predictor <- rownames(Table)
+    
+    CI <- confint(Model, level = 0.95)
+    Table$CI_lower <- CI[, 1]
+    Table$CI_upper <- CI[, 2]
+    
+    Table |> transmute( Predictor,
+                        `Estimate (SE)` = sprintf("%.2f (%.2f)", Estimate, `Std. Error`),
+                        `p-value` = if_else(
+                        `Pr(>|t|)` < 0.001,
+                        "<0.001",
+                         sprintf("%.3f", `Pr(>|t|)`)),
+                         `95% CI` = sprintf("[%.2f, %.2f]", CI_lower, CI_upper)
+                         )
+}
+
+ Model_31_table <- Create_table(Model_31)
+ Model_32_table <- Create_table(Model_32)
+ 
+ Model_3_table <- full_join(Model_31_table, Model_32_table,
+                            by = "Predictor", suffix = c("_31", "_32")
+                            )|>
+                             mutate(
+                                   Predictor = gsub("^Race_Group", "Race: ", Predictor),
+                                   Predictor = gsub("^Gender", "Gender: ", Predictor),
+                                   Predictor = gsub("^Homeless1$", "Homeless", Predictor),
+                                   Predictor = gsub("^`Manner of Death`Suicide$", 
+                                                    "Suicide", Predictor),
+                                   Predictor = gsub("^`Manner of Death`Suicide:Year$", 
+                                                     "Suicide x Year", Predictor),
+                                   across(-Predictor, ~coalesce(.x, "-"))
+                            )
+
+                    
+
+knitr::kable(Model_3_table, 
+             format = "latex",
+             booktabs = TRUE,
+             align = c("l", "r", "r", "r", "r", "r", "r"),
+             col.names = c("Predictor",
+                           "Estimate (SE)", "p-value", "95% CI",
+                           "Estimate (SE)", "p-value", "95% CI"),
+             escape = TRUE,
+             row.names = FALSE
+      )|>
+      kableExtra::add_header_above(
+             c(" " = 1, "Model 3.1" = 3, "Model 3.2" = 3)
+             ) |>
+             kableExtra::kable_styling(
+             latex_options = "scale_down"
+             ) |>
+  
+       kableExtra::footnote(
+            general = "Reference categories: Accident, Female, White, and not identified as homeless.",
+                      "Year is centered at 2018 (Year = 0).",
+            general_title = "Note:",
+            threeparttable = TRUE,
+            escape = FALSE
+       )
+                           
+```
+
+
+## Model Assumptions and Diagnostics
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: fig-residual-qq
+#| fig-cap: "Residuals vs. Fitted values and Normal Q-Q plot"
+#| fig-pos: "H"
+#| fig-width: 8
+#| fig-height: 10
+#| fig-align: center
+
+# List of Models
+Models <- list( "Model 1" = Model_1,
+                "Model 2" = Model_2,
+                "Model 3.1" = Model_31,
+                "Model 3.2" = Model_32
+)
+
+par(mfrow = c(4,2), mar = c(4.5, 4.5, 3, 1))
+
+for (Model_Name in names(Models)) {
+                Model <- Models[[Model_Name]]
+
+    # ------------- Residual--------------
+    plot(x = fitted(Model),
+         y = residuals(Model),
+         main = paste(Model_Name, ": Residuals vs. Fitted Values"),
+         xlab = "Fitted Values",
+         ylab = "Residuals",
+         pch = 19, frame = T, col = "#77d183")
+         
+    abline(h = 0)
+    
+    lines(lowess(fitted(Model), residuals(Model)), col = "#9c1087", lwd = 2)
+    
+    # ------------- QQ Plot--------------
+    
+    qqnorm(rstandard(Model_1), 
+           main = paste(Model_Name, ": Normal Q-Q Plot"), 
+           ylab = "Standardized Residyals",
+           lwd = 1.5, col = "#9c1087" )
+    
+    qqline(rstandard(Model), lwd = 2 )
+    }
+
+
+par(mfrow = c(1,1))
+```
+
+The residual plots for all four models (@fig-residual-qq) exhibit similar patterns. Due to the categorical predictors, the residual plot shows clear vertical clusters in Model 1 and 2, but these less distint in Model 3.1 and 3.2 after inclusion of Year. Across all four models, the LOWESS curve exhibits a slight curvature around zero, suggesting potential model misspecification. Although the residuals are generally distributed around zero, their spread appears to vary across fitted values. The Scale-Location plot (@fig-scale-cook) also supports this observation, as the LOWESS curve gradually increases across fitted values, providing evidence of heteroskedasticity in all four models. These patterns suggest a violation of the constant error variance assumption. 
+
+In addition, the Q-Q plots display the residuals approximately follow a normal distribution in the central region but deviate at both tails, particularly the upper tail. This deviation may be partly due to the bounded nature of age at death. Overall, the inclusion of additional predictors and interaction terms did not substantially improve the residual patterns or normality of the residuals. 
+
+As illustrated in @fig-scale-cook, most Cook's distances are close to zero across all four models. The maximum Cook's distances for Model 1, 2, 3.1 and 3.2 were 0.014, 0.013, 0.012, and 0.012, respectively. These values were well below the corresponding 10th percentile of the F-distribution (0.506, 0.525, 0.525, and 0.542, respectively). These results suggest that no individual observation appears to exert excessive influence on any of the fitted model. Therefore, all observations were retained for further analysis. 
+
+```{r}
+#| warning: false
+#| echo: false
+#| message: false
+#| label: fig-scale-cook
+#| fig-cap: "Scale-Location Plot and Cook's Distance for Model 1"
+#| fig-pos: "H"
+#| fig-width: 8
+#| fig-height: 10
+#| fig-align: center
+
+par(mfrow = c(4,2), mar = c(4.5, 4.5, 3, 1))
+
+
+for (Model_Name in names(Models)) {
+                Model <- Models[[Model_Name]]
+
+# ------------- Scale-Location Plot--------------
+
+    Scale_Location <- sqrt(abs(rstandard(Model_1)))
+    
+    plot(x = fitted(Model),
+         y = Scale_Location,
+         main = paste(Model_Name, ":Scale-Location Plot"),
+         xlab = "Fitted Values",
+         ylab = expression(sqrt("|Standardized Residuals|")),
+         pch = 19, frame = T, col = "#739456")
+    
+    
+    lines(lowess(fitted(Model), Scale_Location), 
+                       col = "#9c1087", lwd = 2)
+    
+    
+    
+    # ------------- Cook's Distance--------------
+    
+    Cook  <- cooks.distance(Model)
+    
+    plot(Cook,
+         type = "h",
+         main = "Cook's Distance",
+         xlab = "Observation Index",
+         ylab = "Cook's Distance",
+         pch = 19, frame = T, col = "#b36895",
+         lwd = 2)
+
+}
+
+par(mfrow = c(1,1))
+
+
+```
+
+
+
+```{r Cook}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+
+# Cook's Distance
+
+for (Model_Name in names(Models)) {
+                Model <- Models[[Model_Name]]
+
+    n <- nobs(Model)
+    p <- length(coef(Model))
+    
+    Cook_Distance <- cooks.distance(Model)
+    
+    # Thresholds
+    threshold_10th <- qf(0.1, p, n - p)
+    threshold_20th <- qf(0.2, p, n - p)
+    threshold_50th <- qf(0.5, p, n - p)
+    
+    # Maximum Cook's Distance
+    max_Cook_Distance <- max(Cook_Distance)
+    
+    max_Cook_Distance_Percentile <- pf(max(Cook_Distance), df1 = p, df2 = n - p) *100
+    
+    # Observations
+    above_10th <- sum(Cook_Distance > threshold_10th)
+    above_20th  <- sum(Cook_Distance > threshold_20th)
+    above_50th  <- sum(Cook_Distance > threshold_50th)
+    
+    
+    max_Cook_Distance
+    max_Cook_Distance_Percentile
+    above_10th 
+    above_20th  
+    above_50th 
+
+
+cat("\n", Model_Name, "\n")
+cat("Maximum Cook's Distance:", max_Cook_Distance, "\n")
+cat("10th percentile:", threshold_10th, "\n")
+cat("Number above threshold", sum(Cook_Distance > threshold_10th), "\n")
+
+
+}
+
+```
+
+
+```{r VIF}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: hide
+
+calculate_VIF <- function(Model) {
+                  V <- model.matrix(Model)[, -1]
+                  diag(solve(cor(V)))}
+
+VIF_Model_1 <- calculate_VIF(Model_1)
+VIF_Model_2 <- calculate_VIF(Model_2)
+VIF_Model_31 <- calculate_VIF(Model_31)
+VIF_Model_32 <- calculate_VIF(Model_32)
+
+max_VIF_Model_1 <- max(VIF_Model_1)
+max_VIF_Model_2 <-max(VIF_Model_2)
+max_VIF_Model_31 <-max(VIF_Model_31)
+max_VIF_Model_32 <-max(VIF_Model_32)
+
+sort(VIF_Model_32, decreasing = TRUE)
+```
+
+
+Besides, the maximum VIF values for Model 1, 2, 3.1 and 3.2 were `r round(max_VIF_Model_1, 3)`, `r round(max_VIF_Model_2, 3)`, `r round(max_VIF_Model_31, 3)`, and `r round(max_VIF_Model_32, 3)`, respectively, indicating no substantial multicollinearity among the predictors in each model. Overall, heteroskedasticity is the primary concern identified by the model diagnostics, besides some deviations from normality and slight curvature in the residual plot are also mentioned. 
+
+
+# Discussion {#sec-discussion}
+
+Across the four models, we can see the associations between manner of death, race, gender, and homelessness status and mean age at death. Among the racial groups, Multiracial, Hispanic/Latino, Native American, and Black/African American individuals had substantially lower estimated mean ages at death compared with White individuals. Asian individuals accounted for the second-largest proportion of suicide case (@fig-race-percentage), they had the smallest adjusted difference in mean age at death. In contrast, the Multiracial group accounted for a much smaller of deaths but had the largest adjusted difference in mean age at death. These findings suggest potential racial disparities in age at death even after adjusting for manner of death, gender, and homelessness status. Besides, they highlight the distinction between the distribution of death cases and the age at which individuals died. 
+
+Besides, by Model 2, the estimated mean age at death for suicide cases is 14.01 years lower than that for accidents death in the non-homeless group. For the homeless group, the corresponding difference is 9.24 years. This suggest that homeless individuals may be a more vulnerable group, given their lower adjusted mean age at death in Model 1. However, there is insufficient statistical evidence that the difference in age at death between suicide and accidental deaths varies by homeless status after adjusting for race and gender. 
+
+After controlling for calendar year, the estimated mean age at death for suicide cases is 13.37 years lower than that for accidental deaths, and the estimated mean age at death for both groups increases by 0.71 years per calendar year in Model 3.1. Further considering the temporal trend after controlling for race, gender, and homelessness status, Model 3.2 shows that the estimated mean age at death for suicide cases is 10.54 years lower than that for accidental deaths in 2018, and this age gap widens by about 0.73 years per calendar year. 
+
+The results answer the three research questions. Since the data only include suicide and accidental deaths recorded by the Santa Clara County Medical Examiner-Coroner, the results cannot be directly generalized to the entire population. Additionally, the data for 2026 do not cover the entire calendar year, which may affect the estimated temporal trend. 
+
+An interesting finding is that homelessness status was associated with a lower mean age at death, but the interaction between homelessness status and manner of death was not statistically significant. In spite of the observed relationships between the predictors and age at death, causation cannot be established from this analysis. Moreover, as we analyzed above, the constant error variance assumption was violated. This violation can affect the accuracy of standard errors, confidence intervals, and hypothesis tests. In Model 2, the p-value of the interaction term (p-value = 0.056) was very close to the significance level of 0.05. Therefore, addressing heteroskedasticity may change the statistical significance of some coefficients and the corresponding conclusions. 
+
+Another limitation is that approximately 81% of the variability in age at death remaining unexplained. This ratio also means that other factors should be considered in future research. These factors may include mental health conditions, substance use, and physical conditions. 
+
+Although we added predictors and interaction terms in Model 2, 3.1, and 3.2, there were no substantial changes in the diagnostic patterns. Hence, weighted least squares (WLS) with appropriate weights could be used in future analysis to address the issue of nonconstant error variance and improve statistical inference. 
+
+
+
+
+# References
+
+Centers for Disease Control and Prevention. (2026, May 20). Suicide data and statistics. https://www.cdc.gov/suicide/data/
+
+Chang, J. S., Saxton, K., Bright, G., Jorden, M. A., Gutierrez, A., & Xia, K. (2023). Deaths of profound despair: A retrospective cohort study of mortality among people experiencing homelessness. PLOS ONE, 18(2), Article e0281912. https://doi.org/10.1371/journal.pone.0281912
+
+County of Santa Clara. (n.d.). Medical Examiner-Coroner, Unhoused (Homeless) Deaths dataset [Data set]. Santa Clara County Open Data. https://data.sccgov.org/Health/Medical-Examiner-Coroner-Unhoused-Homeless-Deaths-/kemd-3zbq/about_data
+
+County of Santa Clara. (n.d.). Medical Examiner-Coroner, Suicide Deaths dataset [Data set]. Santa Clara County Open Data. https://data.sccgov.org/Health/Medical-Examiner-Coroner-Suicide-Deaths-dataset/aw9t-m5w4/about_data
+
+County of Santa Clara. (n.d.). Medical Examiner-Coroner, Full dataset [Data set]. Santa Clara County Open Data. https://data.sccgov.org/Health/Medical-Examiner-Coroner-Full-dataset/s3fb-yrjp/about_data
+
+R Core Team (2026). R: A Language and Environment for Statistical Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Watson-Grace, A. C., Barboza-Salerno, G. E., Shockley McCarthy, K. J., Harrington, T. R., Chang, Y., Stanek, C. J., & Warren, K. L. (2026). A descriptive analysis of suicide trends by race/ethnicity, sex, and age categories in Santa Clara County, California from 2018 to 2023. AJPM Focus, 5(2), Article 100447. https://doi.org/10.1016/j.focus.2025.100447
+
